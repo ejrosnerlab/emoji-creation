@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Emoji mixer</title>
+<meta name="claude:search" content="An emoji mixer, similar in spirit to Emoji Kitchen. Pick or type two emojis and the page blends them into one new picture, with a choice of mix styles and sliders to adjust it, then copy the picture to paste into a chat. Bright yellow page with a big preview beside an emoji picker.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffd12e,#33200f);--ink:light-dark(#3a2010,#fff1cf);--card:light-dark(#fff,#4a3019);--soft:light-dark(#fff0b8,#5e3f22);--hot:light-dark(#d3303f,#ff7a70);--on:light-dark(#fff,#33120c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Fredoka,ui-rounded,system-ui,sans-serif;overflow-x:clip}
+main{max-width:1080px;margin:auto;padding:22px 16px 40px;display:grid;gap:20px}
+h1{font-size:clamp(32px,6vw,46px);line-height:1.05;margin:0;font-weight:600}
+h2{font-size:17px;font-weight:600;margin:0 0 8px}
+p{margin:0}
+button,input{font:inherit;color:inherit}
+button{min-height:44px;border:0;border-radius:14px;background:var(--soft);padding:8px 14px;cursor:pointer;font-weight:500}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.em{font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif;line-height:1.1}
+#slots{justify-content:center;font-size:26px;font-weight:600}
+#slots .em{width:76px;height:76px;font-size:44px;padding:0;background:var(--card);border:4px solid transparent}
+#slots .em[aria-pressed=true]{border-color:var(--hot)}
+.left,.right{display:grid;gap:16px;align-content:start}
+#out{display:block;width:min(100%,320px);aspect-ratio:1;margin:auto;-webkit-touch-callout:default}
+#copy{background:var(--hot);color:var(--on);font-size:20px;font-weight:600;min-height:56px;flex:1 1 190px}
+.b2{background:var(--card)}
+#msg{min-height:3em;text-align:center}
+.panel{background:var(--card);border-radius:24px;padding:16px}
+[data-style][aria-pressed=true]{background:var(--ink);color:var(--card)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(46px,1fr));gap:4px}
+.grid button{font-size:28px;padding:0;height:48px;background:none}
+.grid button:hover{background:var(--soft)}
+.grid button.sel{background:var(--soft);box-shadow:inset 0 0 0 3px var(--hot)}
+#things{max-height:260px;overflow-y:auto;padding:3px}
+#own{width:100%;min-height:48px;border:2px solid var(--ink);border-radius:14px;background:none;padding:8px 14px}
+#own::placeholder{color:inherit;opacity:.75}
+label.s{display:grid;grid-template-columns:86px 1fr;align-items:center;min-height:44px}
+input[type=range]{accent-color:var(--hot);width:100%;height:32px}
+#recent button{width:64px;height:64px;padding:5px;background:var(--card)}#recent img{width:100%;display:block}
+@media(min-width:660px){main{grid-template-columns:minmax(0,5fr) minmax(0,6fr)}header{grid-column:1/-1}#out{width:min(100%,380px)}}
+</style></head><body>
+<main>
+<header><h1>Emoji mixer</h1><p>Pick two emojis, then copy your mix and paste it in a chat.</p></header>
+<section class="left" aria-label="Your mix">
+ <div class="row" id="slots"><button class="em" id="a"></button>+<button class="em" id="b"></button></div>
+ <img id="out" alt="">
+ <div class="row"><button id="copy">Copy mix</button><button class="b2" id="rnd">Surprise me</button><button class="b2" id="swap">Swap</button></div>
+ <p id="msg" role="status">It pastes as a picture, because keyboards can't type brand-new emojis.</p>
+ <div id="recbox" hidden><h2>Copied before</h2><div class="row" id="recent"></div></div>
+</section>
+<section class="right" aria-label="Choose and adjust">
+ <div class="panel"><h2 id="which"></h2>
+  <input id="own" autocomplete="off" aria-label="Type or paste any emoji" placeholder="Type or paste any emoji">
+  <h2 style="margin-top:14px">Faces</h2><div class="grid em" id="faces"></div>
+  <h2 style="margin-top:14px">Animals, food and things</h2><div class="grid em" id="things"></div></div>
+ <div class="panel"><h2>How to mix</h2><div class="row" id="styles"></div>
+  <div id="sl" style="margin-top:10px"><label class="s">Size<input type="range" id="size" min="40" max="180"></label>
+  <label class="s">Left, right<input type="range" id="x" min="-60" max="60"></label>
+  <label class="s">Up, down<input type="range" id="y" min="-60" max="60"></label>
+  <label class="s">Tilt<input type="range" id="tilt" min="-180" max="180"></label></div>
+  <button id="reset">Reset sliders</button></div>
+</section>
+</main>
+<script>{
+const $=i=>document.getElementById(i),S=512,TAU=Math.PI*2;
+// Each face: [eyes, mouth, extras]. These are drawn below, so they fit on anything.
+const FACES={'😀':['dot','grin'],'😂':['squint','grin','tears'],'😍':['heart','grin'],'😎':['shades','smile'],'🤩':['star','grin'],'😭':['shut','wail','streams'],'😡':['angry','frown'],'😴':['shut','o','zzz'],'😱':['wide','scream'],'🥺':['puppy','pout'],'😛':['dot','tongue'],'😉':['wink','smile'],'😘':['wink','kiss'],'😵':['cross','o'],'😊':['squint','smile','blush'],'🤔':['side','flat']};
+const THINGS=['🐸','🐱','🐶','🐻','🐼','🐰','🦊','🐷','🐵','🦁','🐯','🐨','🐙','🐢','🦖','🐝','🦈','🐳','🌮','🍕','🍔','🥑','🍩','🍪','🍓','🍉','🍎','🍋','🍍','🍞','🍟','🧁','🍦','🍄','🌵','🌻','🌈','🌙','⭐','☁️','🔥','❄️','🌍','⚽','🏀','🎃','🎁','🎈','🚀','👑','🎩','💎','💩','👻','🤖','👽','❤️','💀'];
+const HASFACE=new Set('🐸🐱🐶🐻🐼🐰🦊🐷🐵🦁🐯🐨👻🤖👽💩💀🎃🐙'.match(/./gu));
+const POS={'🐰':[0,.36,.85],'🐼':[0,.1,1.05],'🐻':[0,.1,1.05],'🍦':[0,-.2,.6],'🍄':[0,.3,.6],'🚀':[.1,-.1,.55],'🌵':[0,0,.55],'🍍':[0,.22,.75],'🌙':[-.2,.15,.6],'🎁':[0,.2,.9],'🐸':[0,.12,1.05,.8],'🤖':[0,.22,.95],'👽':[0,.1,1.1],'🦊':[0,.14,1],'🌮':[0,.12,.85],'🍕':[0,-.08,.75],'🥑':[0,-.15,.7],'🔥':[0,.32,.75],'🎈':[0,-.2,.8],'🐙':[0,-.15,.8],'👻':[0,-.2,.88],'💩':[0,.2,.9]};
+const STYLES={face:'Swap face',top:'On top',half:'Half and half',fill:'Fill'};
+const ZERO={size:100,x:0,y:0,tilt:0};
+let st={a:'🍓',b:'😎',style:'face',on:'a',...ZERO},recent=[],blob=null,job=0;
+try{const s=JSON.parse(localStorage.getItem('emoji-mixer')||'[]');if(Array.isArray(s))recent=s}catch{}
+
+const mk=()=>{const c=document.createElement('canvas');c.width=c.height=S;return c};
+const cache={};
+// Draw an emoji, trim the empty edges, so every device centres it the same way.
+function glyph(e){
+ if(cache[e])return cache[e];
+ const c=mk(),g=c.getContext('2d',{willReadFrequently:true});
+ g.font='340px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(e,S/2,S/2);
+ const d=g.getImageData(0,0,S,S).data;let x0=S,y0=S,x1=0,y1=0;const bins={};
+ for(let y=0;y<S;y+=2)for(let x=0;x<S;x+=2){const i=(y*S+x)*4;if(d[i+3]>40){x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);
+  if(d[i+3]>200){const k=(d[i]>>5)+','+(d[i+1]>>5)+','+(d[i+2]>>5),b=bins[k]||(bins[k]=[0,0,0,0]);b[0]++;for(let j=0;j<3;j++)b[j+1]+=d[i+j]}}}
+ if(x1<x0){x0=y0=0;x1=y1=S}
+ const top=Object.values(bins).sort((p,q)=>q[0]-p[0])[0]||[1,255,205,50];
+ return cache[e]={c,x:x0,y:y0,w:x1-x0+2,h:y1-y0+2,rgb:[1,2,3].map(j=>Math.round(top[j]/top[0]))}}
+function put(g,e,cx,cy,box){const q=glyph(e),k=box/Math.max(q.w,q.h);g.drawImage(q.c,q.x,q.y,q.w,q.h,cx-q.w*k/2,cy-q.h*k/2,q.w*k,q.h*k)}
+
+// Face parts live in a box about 200 wide centred on 0,0
+function features(g,eyes,mouth,extras,ink){
+ const line=(w,f,col=ink)=>{g.beginPath();f();g.strokeStyle=col;g.lineWidth=w;g.lineCap=g.lineJoin='round';g.stroke()};
+ const shape=(col,f)=>{g.beginPath();f();g.fillStyle=col;g.fill()};
+ const oval=(x,y,a,b,col)=>shape(col,()=>g.ellipse(x,y,a,b,0,0,TAU));
+ const each=f=>[-1,1].forEach(s=>{g.save();g.translate(s*42,-24);f(s);g.restore()});
+ const arc=up=>line(10,()=>{g.moveTo(-20,up?8:-4);g.quadraticCurveTo(0,up?-22:18,20,up?8:-4)});
+ const dot=()=>{oval(0,0,13,19,ink);oval(-4,-8,4,5,'#fff')};
+ for(const x of extras){
+  if(x=='blush')[-1,1].forEach(s=>oval(s*74,18,20,13,'#ff7f8fb0'));
+  if(x=='streams')[-1,1].forEach(s=>shape('#4db8f5',()=>g.roundRect(s*44-13,-14,26,100,13)));
+  if(x=='tears')[-1,1].forEach(s=>{g.save();g.translate(s*88,4);g.rotate(s*-.5);shape('#4db8f5',()=>{g.moveTo(0,-26);g.bezierCurveTo(30,14,16,32,0,32);g.bezierCurveTo(-16,32,-30,14,0,-26)});g.restore()});
+  if(x=='zzz')[[74,-66,24],[104,-104,34]].forEach(([a,b,k])=>{const z=()=>{g.moveTo(a,b);g.lineTo(a+k,b);g.lineTo(a,b+k);g.lineTo(a+k,b+k)};line(17,z,'#fff');line(8,z,'#3478d4')});}
+ if(eyes=='shades'){[-1,1].forEach(s=>{shape('#17171f',()=>g.roundRect(s*44-38,-52,76,50,[8,8,26,26]));line(6,()=>{g.moveTo(s*44-22,-38);g.lineTo(s*44-6,-38)},'#ffffff90')});line(12,()=>{g.moveTo(-84,-48);g.lineTo(84,-48)},'#17171f')}
+ else each(s=>({
+  dot,squint:()=>arc(1),shut:()=>arc(0),wink:()=>s<0?dot():arc(1),
+  heart:()=>{g.scale(1.25,1.25);shape('#e8263c',()=>{g.moveTo(0,24);g.bezierCurveTo(-46,-6,-22,-36,0,-14);g.bezierCurveTo(22,-36,46,-6,0,24)})},
+  star:()=>{shape('#fff',()=>{});g.beginPath();for(let i=0;i<10;i++){const r=i%2?14:33,t=i*Math.PI/5-Math.PI/2;g.lineTo(Math.cos(t)*r,Math.sin(t)*r)}g.closePath();g.fillStyle='#ff9d00';g.strokeStyle='#fff';g.lineWidth=6;g.lineJoin='round';g.stroke();g.fill()},
+  angry:()=>{oval(0,6,12,15,ink);line(11,()=>{g.moveTo(s*26,-28);g.lineTo(s*-20,-10)})},
+  wide:()=>{oval(0,0,25,28,'#fff');line(4,()=>g.ellipse(0,0,25,28,0,0,TAU),'#3a2010');oval(0,2,8,9,'#3a2010')},
+  puppy:()=>{oval(0,0,29,33,'#3a2010');oval(-9,-12,10,11,'#fff');oval(9,13,6,6,'#fff');line(8,()=>{g.moveTo(s*24,-38);g.lineTo(s*-12,-50)})},
+  cross:()=>line(10,()=>{g.moveTo(-15,-15);g.lineTo(15,15);g.moveTo(15,-15);g.lineTo(-15,15)}),
+  side:()=>{oval(0,0,20,22,'#fff');line(4,()=>g.ellipse(0,0,20,22,0,0,TAU),'#3a2010');oval(7,-8,9,10,'#3a2010');line(9,()=>{g.moveTo(-18,s>0?-46:-34);g.lineTo(18,s>0?-46:-34)})}
+ })[eyes]());
+ const cup=()=>{g.moveTo(-52,22);g.quadraticCurveTo(0,30,52,22);g.bezierCurveTo(48,92,-48,92,-52,22)};
+ const dark='#5b1a1e',open=(rx,ry,y)=>oval(0,y,rx,ry,dark);
+ ({grin(){shape(dark,cup);g.save();g.beginPath();cup();g.clip();oval(0,82,32,22,'#f0596b');shape('#fff',()=>g.rect(-60,16,120,22));g.restore()},
+  smile:()=>line(11,()=>{g.moveTo(-40,28);g.quadraticCurveTo(0,68,40,28)}),
+  frown:()=>line(11,()=>{g.moveTo(-34,58);g.quadraticCurveTo(0,24,34,58)}),
+  pout:()=>line(9,()=>{g.moveTo(-17,50);g.quadraticCurveTo(0,34,17,50)}),
+  flat:()=>line(10,()=>{g.moveTo(-28,48);g.lineTo(28,42)}),
+  o:()=>open(15,19,48),scream:()=>open(24,40,60),
+  wail(){open(38,30,54);oval(0,72,22,11,'#f0596b')},
+  tongue(){shape('#f0596b',()=>g.roundRect(-20,42,40,52,[0,0,20,20]));line(4,()=>{g.moveTo(0,52);g.lineTo(0,72)},'#c93a50');line(11,()=>{g.moveTo(-42,32);g.quadraticCurveTo(0,56,42,32)})},
+  kiss(){line(9,()=>{g.moveTo(-6,30);g.quadraticCurveTo(20,36,0,46);g.quadraticCurveTo(20,54,-6,62)});g.save();g.translate(52,48);shape('#e8263c',()=>{g.moveTo(0,24);g.bezierCurveTo(-46,-6,-22,-36,0,-14);g.bezierCurveTo(22,-36,46,-6,0,24)});g.restore()}
+ })[mouth]()}
+
+function mix(s){
+ const c=mk(),g=c.getContext('2d'),M=S/2,k=s.size/100,dx=s.x/100*S,dy=s.y/100*S,rot=s.tilt*Math.PI/180;
+ const move=(x,y,f)=>{g.save();g.translate(x+dx,y+dy);g.rotate(rot);g.scale(k,k);f();g.restore()};
+ const fa=FACES[s.a],fb=FACES[s.b];
+ if(s.style=='face'&&(fa||fb)){
+  if(fa&&fb){ // two faces: eyes from the first, mouth from the second
+   const red=s.a=='😡'||s.b=='😡',h=g.createLinearGradient(0,30,0,480);h.addColorStop(0,red?'#ff8a5c':'#ffe358');h.addColorStop(1,red?'#e23b3b':'#ffb420');
+   g.fillStyle=h;g.beginPath();g.arc(M,M,225,0,TAU);g.fill();
+   move(M,M,()=>{g.scale(1.75,1.75);features(g,fa[0],fb[1],[...new Set([fa[2],fb[2]])].filter(Boolean),'#4a2a12')});
+  }else{
+   const e=fa?s.b:s.a,f=fa||fb,q=glyph(e),[px,py,pk,cov=1]=POS[e]||[0,.05,.9],[r,gr,b]=q.rgb;put(g,e,M,M,470);
+   const cx=M+px*235,cy=M+py*235;let lum=r*.3+gr*.59+b*.11;
+   if(HASFACE.has(e)){ // cover the old face with the emoji's own main colour
+    g.save();g.globalCompositeOperation='source-atop';g.fillStyle=`rgb(${r},${gr},${b})`;g.beginPath();g.ellipse(cx,cy+(py>.1?14:6),178*pk*cov,168*pk*cov,0,0,TAU);g.fill();g.restore()}
+   move(cx,cy,()=>{g.scale(1.45*pk,1.45*pk);features(g,f[0],f[1],f[2]?[f[2]]:[],lum<75?'#fff':'#3a2010')});
+  }
+ }else if(s.style=='half'){
+  [[s.a,0],[s.b,1]].forEach(([e,i])=>{g.save();g.beginPath();g.rect(i*M,0,M,S);g.clip();if(i)move(M,M,()=>put(g,e,0,0,460));else put(g,e,M,M,460);g.restore()});
+ }else if(s.style=='fill'){
+  put(g,s.a,M,M,470);g.globalCompositeOperation='source-atop';
+  move(M,M,()=>{for(let y=-5;y<=5;y++)for(let x=-5;x<=5;x++)put(g,s.b,x*112+(y&1?56:0),y*100,88)});
+ }else{put(g,s.a,M,M+62,380);move(M,112,()=>put(g,s.b,0,0,205))}
+ return c}
+
+const canFace=()=>!!(FACES[st.a]||FACES[st.b]);
+function draw(){
+ if(st.style=='face'&&!canFace())st.style='top';
+ for(const i of['a','b']){$(i).textContent=st[i];$(i).setAttribute('aria-pressed',st.on==i);$(i).setAttribute('aria-label',(i=='a'?'First':'Second')+' emoji: '+st[i]+'. Change it')}
+ $('which').textContent=st.on=='a'?'Choose the first emoji':'Choose the second emoji';
+ document.querySelectorAll('[data-e]').forEach(x=>x.classList.toggle('sel',x.dataset.e==st[st.on]));
+ document.querySelectorAll('[data-style]').forEach(x=>{x.setAttribute('aria-pressed',x.dataset.style==st.style);x.disabled=x.dataset.style=='face'&&!canFace()});
+ for(const i in ZERO)$(i).value=st[i];
+ const c=mix(st),n=++job;blob=null;$('out').src=c.toDataURL();$('out').alt=st.a+' mixed with '+st.b;
+ c.toBlob(b=>{if(n==job)blob=b},'image/png');
+ window.claude?.hot?.snapshot(()=>({st}))}
+const HINT=$('msg').textContent;
+const set=o=>{Object.assign(st,o);$('msg').textContent=HINT;draw()};
+function pick(e){const o={[st.on]:e,...ZERO,on:st.on=='a'?'b':'a'};const t={...st,...o};if(FACES[t.a]||FACES[t.b]){if(st.style=='top')o.style='face'}set(o)}
+const KEYS=['a','b','style','size','x','y','tilt'],slim=s=>Object.fromEntries(KEYS.map(k=>[k,s[k]]));
+function drawRecent(){$('recbox').hidden=!recent.length;$('recent').replaceChildren(...recent.map(r=>{const b=document.createElement('button'),i=new Image;i.src=mix({...ZERO,...r}).toDataURL();i.alt=r.a+' mixed with '+r.b;b.append(i);b.onclick=()=>set({...ZERO,...r});return b}))}
+
+const btn=e=>`<button data-e="${e}">${e}</button>`;
+$('faces').innerHTML=Object.keys(FACES).map(btn).join('');$('things').innerHTML=THINGS.map(btn).join('');
+$('styles').innerHTML=Object.entries(STYLES).map(([k,v])=>`<button data-style="${k}">${v}</button>`).join('');
+document.addEventListener('click',ev=>{const t=ev.target.closest('button');if(!t)return;if(t.dataset.e)pick(t.dataset.e);if(t.dataset.style)set({style:t.dataset.style,...ZERO})});
+$('a').onclick=()=>set({on:'a'});$('b').onclick=()=>set({on:'b'});
+$('swap').onclick=()=>set({a:st.b,b:st.a});
+$('reset').onclick=()=>set({...ZERO});
+$('rnd').onclick=()=>{const r=l=>l[Math.random()*l.length|0];set({a:r(THINGS),b:r(Object.keys(FACES)),style:'face',...ZERO})};
+for(const i in ZERO)$(i).oninput=()=>set({[i]:+$(i).value});
+$('own').oninput=ev=>{
+ if(ev.isComposing)return;const v=$('own').value,parts=window.Intl?.Segmenter?[...new Intl.Segmenter().segment(v)].map(x=>x.segment):[v.trim()];
+ const e=parts.filter(x=>/\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20e3/u.test(x));
+ if(e.length){$('own').value='';e.slice(0,2).forEach(pick)}};
+$('copy').onclick=async()=>{
+ const saved=slim(st);
+ try{
+  const png=blob||new Promise(r=>mix(st).toBlob(r,'image/png'));
+  await navigator.clipboard.write([new ClipboardItem({'image/png':png})]);
+  $('msg').textContent='Copied! Now paste it in your chat.';
+  recent=[saved,...recent.filter(r=>JSON.stringify(r)!=JSON.stringify(saved))].slice(0,8);
+  try{localStorage.setItem('emoji-mixer',JSON.stringify(recent))}catch{}
+  drawRecent();
+ }catch{$('msg').textContent='Your browser blocked the copy button. Press and hold the picture (or right-click it) and choose Copy.'}};
+const start=d=>{if(d?.st)Object.assign(st,d.st);draw();drawRecent()};
+window.claude?.hot?.ready?window.claude.hot.ready(start):start();
+}</script></body></html>
