@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Rip Packs</title>
+<meta name="description" content="A free fan-made game: open packs, ETBs and UPCs from every English Pokémon card set.">
+<meta name="theme-color" content="#1467ad">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Rip Packs">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head><body>
+<main id="view"><p class="load">Loading every set…</p></main>
+<nav id="nav" aria-label="Main">
+ <a href="#shop"><svg viewBox="0 0 24 24"><path d="M4 9l1.5-5h13L20 9M5 11v9h14v-9M4 9h16v1.5a2 2 0 01-4 0 2 2 0 01-4 0 2 2 0 01-4 0 2 2 0 01-4 0z"/></svg>Shop</a>
+ <a href="#sealed"><svg viewBox="0 0 24 24"><path d="M6 3h12v18H6zM6 6.500h12M6 17.500h12M12 9l1 2 2 .3-1.500 1.400.4 2.100-1.900-1-1.900 1 .4-2.100L9 11.300l2-.3z"/></svg>My packs<b id="badge" hidden></b></a>
+ <a href="#binder"><svg viewBox="0 0 24 24"><path d="M5 3h14v18H5zM9 3v18M12 7h4M12 11h4"/></svg>Binder</a>
+</nav>
+<div id="stage" hidden role="dialog" aria-modal="true" aria-label="Opening packs"></div>
+<div id="zoom" hidden role="dialog" aria-modal="true" aria-label="Card"></div>
+<p id="toast" role="status" aria-live="polite"></p>
+<script src="packs.js"></script><script src="app.js"></script>
+</body></html>
